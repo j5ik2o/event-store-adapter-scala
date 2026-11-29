@@ -7,9 +7,21 @@
     "security"
   ],
   "missingToolsAllowed": {
-    "ruff": "Scala 主体のリポジトリで Python は補助スクリプトのみであり、ruff は npm ci で導入する外部ツールではなく、このリポジトリの受け入れ対象にしていないため"
+    "ruff": "Scala 主体のリポジトリで Python は補助スクリプトのみであり、ruff は npm ci で導入する外部ツールではなく、このリポジトリの受け入れ対象にしていないため",
+    "scalafmt": "Scala の整形は sbt-scalafmt（project/plugins.sbt）で行い、build.sbt の lint（sbt scalafmtCheck・test:scalafmtCheck・scalafmtSbtCheck）と CI の sbt lint で整形を確かめているため、aislop の scalafmt の解決は不要"
   },
   "accepted": [
+    {
+      "reason": "scripts/aislop-check-bootstrap.mjs は j5ik2o/ci の aislop-check-v6 の aislop/bootstrap.mjs の写しで、ピンの SHA-256 で中身を固定している。ここでは分けられないため、理由付きで受け入れる。ci の側で bootstrap を小さくするか検査から外したら、このエントリを削除する。解消は https://github.com/j5ik2o/takt-dash/issues/476 で追跡し、issue が閉じたらこのエントリを削除する。受け入れ時点のファイル長は 510 行（しきい値 400 行）。",
+      "findings": [
+        {
+          "engine": "code-quality",
+          "rule": "complexity/file-too-large",
+          "file": "scripts/aislop-check-bootstrap.mjs",
+          "message": "File too large (limit: 400, flagged above 441 lines)"
+        }
+      ]
+    },
     {
       "reason": "既存の課題: tools/user-docs/check.py のファイル長と関数長が aislop のしきい値を超えている。issue #930 は既存指摘の修正を範囲外としているため、現状のまま受け入れる",
       "findings": [
