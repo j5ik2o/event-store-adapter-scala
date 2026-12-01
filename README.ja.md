@@ -121,6 +121,8 @@ val updated: Future[Option[String]] = for {
 
 ## 保存先
 
+SQLite、Spanner、Bigtableの非同期のストアには、呼び出し元を塞がない入口がまだありません。`EventStoreAsync`はJavaの`createAsync`を包みます。`createAsync`は保存先のI/Oとその待ちを呼び出したスレッドで終えてから返るので、これらの操作は、`Future`が返るまで呼び出したスレッドを塞ぎます。これは共通契約の規則 L-1 の移行中の状態です（[L-1 の移行措置](https://github.com/j5ik2o/event-store-adapter/blob/main/docs/spec/README.ja.md#l-1-の移行措置)）。入口は[event-store-adapter-scala#919](https://github.com/j5ik2o/event-store-adapter-scala/issues/919)で提供する予定です。非同期のDynamoDBのストアは、呼び出し元を塞がずに非同期のSDKを待ちます。
+
 ### メモリ
 
 同じ`MemoryStorage`を渡したストアだけが保存状態、設定、ロックを共有します。`ofMemory(config)`は同期・非同期とも生成ごとに独立した保存先を作ります。Memoryの非同期処理は呼出しスレッドで完了します。
