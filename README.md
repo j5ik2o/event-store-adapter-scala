@@ -119,6 +119,8 @@ An empty outer `Option` means no head exists. A present `SnapshotReadResult` wit
 
 ## Storages
 
+The asynchronous SQLite, Spanner and Bigtable stores do not yet have an entry point that keeps the caller free. `EventStoreAsync` wraps the Java `createAsync`, which finishes the storage I/O and its waits on the calling thread before the `Future` is returned, so these operations block the thread that calls them. This is a transition state under rule L-1 of the common contract ([transition measures for L-1](https://github.com/j5ik2o/event-store-adapter/blob/main/docs/spec/README.md#transition-measures-for-l-1)). The entry point is planned in [event-store-adapter-scala#919](https://github.com/j5ik2o/event-store-adapter-scala/issues/919). The asynchronous DynamoDB store waits for the asynchronous SDK without blocking the caller.
+
 ### Memory
 
 Only stores given the same `MemoryStorage` share records, settings and locking. `ofMemory(config)` creates an isolated storage for each call, for both synchronous and asynchronous factories. Memory's asynchronous work completes on the calling thread.
