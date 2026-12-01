@@ -1,0 +1,162 @@
+name: Publish v5.2.0 to GitHub Packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Execution mode (preflight-only verifies build and registry; publish also deploys 12 Scala coordinates)'
+        required: true
+        default: 'preflight-only'
+        type: choice
+        options:
+          - preflight-only
+          - publish
+
+permissions: {}
+
+concurrency:
+  group: publish-github-packages-520-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and verify v5.2.0 payload
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      archive_sha256: ${{ steps.pack.outputs.archive_sha256 }}
+    env:
+      PINNED_COMMIT: a68723eb91dfc2929a5948115379d5f72515a004
+      JAVA_OPTS: -Xms2048M -Xmx2048M -Xss6M -XX:ReservedCodeCacheSize=256M -Dfile.encoding=UTF-8
+      JVM_OPTS: -Xms2048M -Xmx2048M -Xss6M -XX:ReservedCodeCacheSize=256M -Dfile.encoding=UTF-8
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - name: Verify target repository and pinned v5.2.0 commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520.py" verify-ref --repo-dir "${GITHUB_WORKSPACE}"
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Set up sbt
+        uses: sbt/setup-sbt@v1
+      - name: Build 12 Scala coordinates from pinned commit into local Maven repo
+        run: |
+          set -euo pipefail
+          SRC_DIR="${RUNNER_TEMP:?}/scala-520-src"
+          REPO_DIR="${RUNNER_TEMP:?}/scala-520-repo"
+          rm -rf "${SRC_DIR:?}" "${REPO_DIR:?}"
+          mkdir -p "$SRC_DIR" "$REPO_DIR"
+          git -C "${GITHUB_WORKSPACE}" archive "$PINNED_COMMIT" | tar -x -C "$SRC_DIR"
+          python3 - "$SRC_DIR/build.sbt" <<'PY'
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+          path.write_text(
+              "".join(line for line in lines if not line.startswith("ThisBuild / credentials += Credentials(")),
+              encoding="utf-8",
+          )
+          PY
+          cd "$SRC_DIR"
+          sbt -batch -Dsbt.supershell=false -Dsbt.color=false \
+            'set ThisBuild / version := "5.2.0"' \
+            "set every publishTo := Some(\"candidate\" at \"file://${REPO_DIR}/\")" \
+            +publish
+      - name: Verify payload hashes and pack archive without maven-metadata.xml
+        id: pack
+        run: |
+          set -euo pipefail
+          BUNDLE_DIR="${RUNNER_TEMP:?}/scala-520-bundle"
+          rm -rf "${BUNDLE_DIR:?}"
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520.py" verify-and-pack \
+            --repo-dir "${RUNNER_TEMP}/scala-520-repo" \
+            --manifest "${GITHUB_WORKSPACE}/.github/github-packages-520/payload.sha256" \
+            --output-dir "$BUNDLE_DIR"
+      - name: Upload verified payload archive and digest
+        uses: actions/upload-artifact@v7
+        with:
+          name: scala-5.2.0-payload
+          path: ${{ runner.temp }}/scala-520-bundle
+          if-no-files-found: error
+          retention-days: 7
+
+  preflight:
+    name: Preflight GitHub Packages registry
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - name: Verify all 12 coordinates are absent for 5.2.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520.py" preflight
+
+  publish:
+    name: Publish 12 Scala coordinates to GitHub Packages
+    needs: [build, preflight]
+    if: inputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Download verified payload archive and digest
+        uses: actions/download-artifact@v7
+        with:
+          name: scala-5.2.0-payload
+          path: ${{ runner.temp }}/scala-520-bundle
+      - name: Verify archive digest and deploy 12 coordinates once in order
+        env:
+          PUBLISH_MODE: ${{ inputs.mode }}
+          EXPECTED_ARCHIVE_SHA256: ${{ needs.build.outputs.archive_sha256 }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520.py" publish \
+            --bundle-dir "${RUNNER_TEMP}/scala-520-bundle" \
+            --expected-archive-sha256 "$EXPECTED_ARCHIVE_SHA256" \
+            --manifest "${GITHUB_WORKSPACE}/.github/github-packages-520/payload.sha256"
