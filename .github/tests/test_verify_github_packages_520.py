@@ -298,6 +298,33 @@ class ResolveVerificationTest(unittest.TestCase):
             verify.expected_main_jars({})
 
 
+class ResetDirTest(unittest.TestCase):
+    def test_rejects_unnormalized_path_that_resolves_to_root(self):
+        for raw in ('/tmp/..', '/tmp/../..', '/usr/..'):
+            with self.subTest(path=raw):
+                with self.assertRaisesRegex(verify.Stop, 'refusing to reset protected path'):
+                    verify.reset_dir(raw)
+
+    def test_rejects_unnormalized_path_that_resolves_to_home(self):
+        raw = f'{Path.home()}/unused/..'
+        with self.assertRaisesRegex(verify.Stop, 'refusing to reset protected path'):
+            verify.reset_dir(raw)
+
+    def test_rejects_relative_path(self):
+        with self.assertRaisesRegex(verify.Stop, 'refusing to reset a relative path'):
+            verify.reset_dir('build/../build')
+
+    def test_resets_managed_directory_and_removes_stale_content(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / 'work'
+            target.mkdir()
+            (target / 'stale.txt').write_text('stale', encoding='utf-8')
+            result = verify.reset_dir(target)
+            self.assertEqual(result, target.resolve())
+            self.assertTrue(result.is_dir())
+            self.assertFalse((result / 'stale.txt').exists())
+
+
 class ConsumerProjectTest(unittest.TestCase):
     def test_writes_all_12_coordinates_for_both_scala_versions(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -306,6 +333,8 @@ class ConsumerProjectTest(unittest.TestCase):
             properties = (root / 'project' / 'build.properties').read_text(encoding='utf-8')
         self.assertIn(verify.REGISTRY_URL, build)
         self.assertIn('Resolver.mavenCentral', build)
+        self.assertIn('"GitHub Package Registry"', build)
+        self.assertNotIn('"GitHub Packages"', build)
         self.assertIn('GITHUB_ACTOR', build)
         self.assertIn('GITHUB_TOKEN', build)
         self.assertIn(f'sbt.version={verify.SBT_VERSION}', properties)

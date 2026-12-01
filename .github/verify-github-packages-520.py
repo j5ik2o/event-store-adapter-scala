@@ -61,7 +61,8 @@ def reset_dir(path):
     target = Path(path).expanduser()
     if not target.is_absolute():
         raise Stop(f'refusing to reset a relative path: {path}')
-    if target in (Path('/'), Path.home()):
+    target = Path(os.path.normpath(target)).resolve()
+    if target in (Path('/'), Path.home().resolve()):
         raise Stop(f'refusing to reset protected path: {target}')
     if target.exists():
         shutil.rmtree(target)
@@ -134,7 +135,7 @@ def consumer_build_sbt(base_url):
         '  Resolver.mavenCentral,\n'
         ')\n'
         'ThisBuild / credentials += Credentials(\n'
-        '  "GitHub Packages",\n'
+        '  "GitHub Package Registry",\n'
         f'  "{host}",\n'
         '  sys.env.getOrElse("GITHUB_ACTOR", ""),\n'
         '  sys.env.getOrElse("GITHUB_TOKEN", ""),\n'
