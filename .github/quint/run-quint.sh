@@ -26,7 +26,7 @@ POSITIVE_CI=(scala scalaNoManual scalaReleasesOnly)
 NEGATIVE_CI=(scalaNoRequired:legacyBeforeNewer stepRecordDropped:noDuplicatePublish unknownIgnored:noDuplicatePublish noneSkipsQuery:noDuplicatePublish
   noLatestTagCheck:publishedMonotonic cancelledLeftAlone:stopsAreRecoverable)
 TESTS=(javaPathsTest kotlinPathsTest scalaPathsTest javaR2aOnlyTest javaR2bPathsTest confirmBoundaryTest tagRecoveryTest legacyTimeoutTest)
-OCC_POSITIVE=(dynamodbOcc dynamodbOccHighContention)
+OCC_POSITIVE=(dynamodbOcc dynamodbOccHighContention dynamodbOccVerify)
 OCC_NEGATIVE=(
   noHeadOccCheck:seqNrMonotonicAndContiguous
   noJournalNotExists:noDuplicateOrOverwrite
