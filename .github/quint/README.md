@@ -63,6 +63,8 @@ When `central-rules.py` changes what it decides, change `release_path.qnt` first
 
 `dynamodb_occ.qnt` is a clean-room Quint specification of the runtime DynamoDB EventStore protocol exposed by `event-store-adapter-scala`: optimistic concurrency control (OCC), monotonic contiguous `seq_nr`, snapshot/event consistency, concurrent conflict-and-retry, and non-atomic `BatchGetItem` snapshot reads with replay consistency. `dynamodb_occ_test.qnt` executes deterministic paths and witness reachability tests against the model.
 
+Unlike dynamic-range specs that fail Apalache's constant-bound requirement (`Expected a constant integer expression`), `dynamodb_occ.qnt` is designed for both random simulation (`quint run`) and Apalache symbolic bounded model checking (`quint verify`) by using static constant bounds (`1.to(MAX_SEQ)`), flat integer event keys (`a * (MAX_SEQ + 1) + seqNr`), fixed-width `SeqBits` bitvectors (`MAX_SEQ <= 5`), and independent `var` state variables (enabling Apalache `UNCHANGED` frame pruning).
+
 ## Criterion 1: Real-System Correspondence
 
 `event-store-adapter-scala` exposes `EventStore[P, A]` / `EventStoreAsync[P, A]` via `DynamoDbEventStores.of` / `ofAsync` (and deprecated `EventStore.ofDynamoDB` / `EventStoreAsync.ofDynamoDB`), delegating through `JavaEventStoreAdapter` / `JavaAsyncEventStoreAdapter` (`core/src/main/scala/.../internal/`) to `io.github.j5ik2o:event-store-adapter-java-dynamodb:5.2.0` (`DynamoDbEventStore`), whose wire protocol is verified by `conformance/dynamodb/*.json`.
@@ -71,11 +73,11 @@ When `central-rules.py` changes what it decides, change `release_path.qnt` first
 
 | Model State Variable | Real DynamoDB / Scala-Java Correspondence |
 |---|---|
-| `s.journal: (aid, seq_nr) -> JournalItem` | `journal` table (`PK=aid (S)`, `SK=seq_nr (N)`): `DynamoDbEventWrite.eventWrites` Put, `DynamoDbEventRead.prepare` Query (`conformance/dynamodb/layout.json`) |
-| `s.head: aid -> HeadItem` | `head` table (`PK=aid (S)`, `seq_nr (N)` serves as both current head and OCC version token, `events (L)`): `DynamoDbEventWrite.eventWrites` Put/Update |
-| `s.snapshot: aid -> SnapshotItem` | `snapshot` table current item (`PK=aid (S)`, `SK=skey (N)=0`, `seq_nr (N)`, `payload (B)`): `DynamoDbEventWrite.prepare` snapshot Put, `DynamoDbSnapshotRead` BatchGetItem |
-| `s.writers: w -> WriterState` | Concurrent callers holding `EventStore[P, A]` / `EventStoreAsync[P, A]` and `SnapshotReadResult[A](snapshot, headSeqNr)` (`SnapshotReadResult.scala`) |
-| `s.commitLog`, `headSeqHistory`, `snapSeqHistory`, `journalOverwrites`, counters | Ghost / specification history variables used only by invariants and witnesses |
+| `journal: int -> int` (`eventKey(aid, seq_nr) -> eventId`) | `journal` table (`PK=aid (S)`, `SK=seq_nr (N)`): `DynamoDbEventWrite.eventWrites` Put, `DynamoDbEventRead.prepare` Query (`conformance/dynamodb/layout.json`) |
+| `headSeq: aid -> int`, `headLastEventId: aid -> int` | `head` table (`PK=aid (S)`, `seq_nr (N)` serves as both current head and OCC version token, `events (L)`): `DynamoDbEventWrite.eventWrites` Put/Update (`0` = absent) |
+| `snapSeq: aid -> int`, `snapBits: aid -> SeqBits` | `snapshot` table current item (`PK=aid (S)`, `SK=skey (N)=0`, `seq_nr (N)`, `payload (B)`): `DynamoDbEventWrite.prepare` snapshot Put, `DynamoDbSnapshotRead` BatchGetItem (`0` = absent) |
+| `writers: w -> WriterState` | Concurrent callers holding `EventStore[P, A]` / `EventStoreAsync[P, A]` and `SnapshotReadResult[A](snapshot, headSeqNr)` (`SnapshotReadResult.scala`) |
+| `commitLog`, `commitCount`, `nextEventId`, `flags` | Ghost / specification history variables and witness flags used only by invariants and witnesses |
 
 ### Actions and DynamoDB Condition Expressions
 
@@ -96,11 +98,12 @@ When `central-rules.py` changes what it decides, change `release_path.qnt` first
 - **Model bounds**:
   - `dynamodbOcc`: `AGGREGATES = 1.to(2)`, `WRITERS = 1.to(3)`, `MAX_SEQ = 4`.
   - `dynamodbOccHighContention`: `AGGREGATES = Set(1)`, `WRITERS = 1.to(3)`, `MAX_SEQ = 5`.
+  - `dynamodbOccVerify`: `AGGREGATES = Set(1)`, `WRITERS = 1.to(2)`, `MAX_SEQ = 3` (registered in `quint-verify.json` for Apalache `quint verify --max-steps=5 --invariant=safety`).
   - Random exploration: `STEPS = 30`, `SEED = 7`, `500` samples in `run-quint.sh ci`, `3000` samples in `run-quint.sh full`.
 - **Assumptions**:
   - Single-item reads (`head`, `snapshot(skey=0)`) and `journal` queries use `ConsistentRead = true` (matches `DY-9`, `DY-10`, `DY-11`).
   - `TransactWriteItems` provides serializable all-or-nothing atomicity across `journal`, `head`, and `snapshot(skey=0)` in the positive instances.
-  - Event payloads are abstracted as unique monotonic integer IDs; aggregate state is modeled as the exact ordered `List[int]` of applied event IDs so any missing, duplicated, or reordered event is immediately observable.
+  - Event payloads are abstracted as unique monotonic integer IDs in `journal` / `commitLog`; snapshot and restored writer coverage is tracked as exact `SeqBits` bitvectors over `1..MAX_SEQ` (`MAX_SEQ <= 5`) so any missing or skipped sequence is immediately observable.
 - **Intentionally unmodeled (out of scope)**:
   - **S3 payload offloading**: Deferred to a dedicated Tier 2 model.
   - **Snapshot retention and TTL** (`DynamoDbSnapshotRetention`, `skey = seq_nr` history items, `active_history_seq_nr` GSI, `ttl`): Runs best-effort after transaction commit and cannot alter commit outcome or `skey = 0` current snapshot state (`conformance/dynamodb/retention.json`).
@@ -111,12 +114,12 @@ When `central-rules.py` changes what it decides, change `release_path.qnt` first
 
 ### Positive Invariants (`safety`)
 
-1. `seqNrMonotonicAndContiguous` (I1): When `head[a]` exists, `1 <= head[a].seqNr <= MAX_SEQ`, `journal` keys for `a` equal `1..head[a].seqNr` (no gaps, no orphans), and `headSeqHistory[a]` is strictly contiguous `1, 2, ...`. When `head[a]` is absent, `journal` and `snapshot` for `a` are empty.
-2. `noDuplicateOrOverwrite` (I2): `journalOverwrites == 0`, and every stored `journal[(a, k)].eventId` matches the immutable `commitLog[a][k - 1]`.
-3. `snapshotConsistentWithJournal` (I3): When `snapshot[a]` exists, `head[a]` exists, `1 <= snapshot[a].seqNr <= head[a].seqNr`, `snapshot[a].state` equals the exact fold of `journal[1..snapshot[a].seqNr]`, and `snapSeqHistory[a]` is strictly increasing.
-4. `headMatchesLatestJournal` (I4): `head[a].seqNr == maxJournalSeq(a)` and `head[a].lastEventId == journal[(a, head[a].seqNr)].eventId`.
-5. `replayConsistency` (I5): Every writer in `ReadyToWrite` holds `loadedState == commitLog[a].slice(0, loadedSeqNr)` (even after non-atomic `R-8` reads where `observedSnapSeq > observedHeadSeq`), and replaying from current `snapshot[a]` + `journal` equals the full `commitLog[a]`.
-6. `occLinearizable` (I6): `commitLog[a].length() == headSeqOf(s, a)` (no lost updates under concurrent writers).
+1. `seqNrMonotonicAndContiguous` (I1): `headStepBroken == false`; when `headSeq[a] > 0`, `headSeq[a] <= MAX_SEQ` and `journal` keys for `a` equal `1..headSeq[a]` (no gaps, no orphans). When `headSeq[a] == 0`, `journal` and `snapshot` for `a` are empty.
+2. `noDuplicateOrOverwrite` (I2): `journalOverwritten == false`, and every stored `journal[eventKey(a, k)]` matches the immutable `commitLog[eventKey(a, k)]`.
+3. `snapshotConsistentWithJournal` (I3): `snapMonoBroken == false`; when `snapSeq[a] > 0`, `headSeq[a] > 0`, `snapSeq[a] <= headSeq[a]`, and `snapBits[a]` equals `prefixBits(snapSeq[a])` and is a subset of `journal` for `a`.
+4. `headMatchesLatestJournal` (I4): `headSeq[a] == maxJournalSeqOf(journal, a)` and `journal[eventKey(a, headSeq[a])] == headLastEventId[a]`.
+5. `replayConsistency` (I5): Every writer in `ReadyToWrite` holds `loadedBits == prefixBits(loadedSeqNr)` with `0 <= loadedSeqNr <= commitCount[a]` (even after non-atomic `R-8` reads where `observedSnapSeq > observedHeadSeq`), and combining current `snapBits[a]` with `journal` from `snapSeq[a] + 1` equals `prefixBits(commitCount[a])`.
+6. `occLinearizable` (I6): `commitCount[a] == headSeq[a]` (no lost updates under concurrent writers).
 
 ### Negative Mutation Instances (Non-Vacuity Proofs)
 
@@ -134,4 +137,5 @@ When `central-rules.py` changes what it decides, change `release_path.qnt` first
 
 ## Criterion 4: CI Integration
 
-`.github/quint/run-quint.sh` executes `dynamodb_occ.qnt` and `dynamodb_occ_test.qnt` alongside `release_path.qnt` in both `ci` (500 samples, invoked by `.github/workflows/ci.yml`'s `Check the release model` job with a 5-minute timeout) and `full` (default 3000 samples).
+- **Random simulation & path tests**: `.github/quint/run-quint.sh` executes `dynamodb_occ.qnt` and `dynamodb_occ_test.qnt` alongside `release_path.qnt` in both `ci` (500 samples, invoked by `.github/workflows/ci.yml`'s `Check the release model` job with a 5-minute timeout) and `full` (default 3000 samples).
+- **Apalache symbolic verification**: `quint-verify.json` registers `dynamodbOccVerify` (`--max-steps=5 --invariant=safety`, `timeout_sec: 300`), executed by `.github/workflows/quint-verify.yml`.

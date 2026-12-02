@@ -25,23 +25,23 @@ module dynamodbOccPathsTest {
     init
       .then(loadNormal(1, 1))
       .then(persistEvent(1))
-      .expect(headSeqOf(s, 1) == 1 and wEventOnlyCommitted and safety)
+      .expect(headSeq.get(1) == 1 and wEventOnlyCommitted and safety)
       .then(loadNormal(1, 1))
       .then(persistEvent(1))
-      .expect(headSeqOf(s, 1) == 2 and safety)
+      .expect(headSeq.get(1) == 2 and safety)
       .then(loadNormal(1, 1))
       .then(persistEvent(1))
-      .expect(headSeqOf(s, 1) == 3
-              and not(s.snapshot.keys().contains(1))
-              and s.commitLog.get(1).length() == 3
+      .expect(headSeq.get(1) == 3
+              and snapSeq.get(1) == 0
+              and commitCount.get(1) == 3
               and wReplayCompleted
               and safety)
       .then(loadNormal(2, 1))
-      .expect(s.writers.get(2).loadedSeqNr == 3
-              and s.writers.get(2).loadedState == s.commitLog.get(1)
+      .expect(writers.get(2).loadedSeqNr == 3
+              and writers.get(2).loadedBits == prefixBits(commitCount.get(1))
               and safety)
       .then(finishReadOnly(2))
-      .expect(s.writers.get(2).phase == Idle and safety)
+      .expect(writers.get(2).phase == Idle and safety)
 
   // 2. イベント＋スナップショット永続化と、その後のイベント追記からの復元
   run persistEventAndSnapshotReplayTest =
@@ -50,22 +50,21 @@ module dynamodbOccPathsTest {
       .then(persistEvent(1))
       .then(loadNormal(1, 1))
       .then(persistEventAndSnapshot(1))
-      .expect(headSeqOf(s, 1) == 2
-              and s.snapshot.keys().contains(1)
-              and s.snapshot.get(1).seqNr == 2
+      .expect(headSeq.get(1) == 2
+              and snapSeq.get(1) == 2
               and wEventAndSnapCommitted
               and safety)
       .then(loadNormal(1, 1))
       .then(persistEvent(1))
-      .expect(headSeqOf(s, 1) == 3
-              and s.snapshot.get(1).seqNr == 2
+      .expect(headSeq.get(1) == 3
+              and snapSeq.get(1) == 2
               and safety)
       .then(loadNormal(2, 1))
-      .expect(s.writers.get(2).observedHeadSeq == 3
-              and s.writers.get(2).observedHasSnap
-              and s.writers.get(2).observedSnapSeq == 2
-              and s.writers.get(2).loadedSeqNr == 3
-              and s.writers.get(2).loadedState == s.commitLog.get(1)
+      .expect(writers.get(2).observedHeadSeq == 3
+              and writers.get(2).observedHasSnap
+              and writers.get(2).observedSnapSeq == 2
+              and writers.get(2).loadedSeqNr == 3
+              and writers.get(2).loadedBits == prefixBits(commitCount.get(1))
               and safety)
 
   // 3. 並列競合（OptimisticLock）→ 再読込み → 再試行成功（ロストアップデートなし）
@@ -78,23 +77,23 @@ module dynamodbOccPathsTest {
       .then(loadNormal(1, 1))
       .then(loadNormal(2, 1))
       .then(persistEvent(1))
-      .expect(headSeqOf(s, 1) == 2 and safety)
+      .expect(headSeq.get(1) == 2 and safety)
       // ライター 2 の seq 2 書込みは head の seq_nr = :prev 不成立で OptimisticLock
       .then(persistEvent(2))
-      .expect(s.writers.get(2).phase == Conflict
-              and s.writers.get(2).lastError == OptimisticLock
-              and headSeqOf(s, 1) == 2
+      .expect(writers.get(2).phase == Conflict
+              and writers.get(2).lastError == OptimisticLock
+              and headSeq.get(1) == 2
               and wConflictObserved
               and safety)
       // ライター 2 が再読込みして seq 3 で再試行し成功
       .then(retryAfterConflict(2))
       .then(readSnapshotSecond(2))
       .then(readEventsSince(2))
-      .expect(s.writers.get(2).loadedSeqNr == 2 and safety)
+      .expect(writers.get(2).loadedSeqNr == 2 and safety)
       .then(persistEventAndSnapshot(2))
-      .expect(headSeqOf(s, 1) == 3
-              and s.snapshot.get(1).seqNr == 3
-              and s.writers.get(2).phase == Idle
+      .expect(headSeq.get(1) == 3
+              and snapSeq.get(1) == 3
+              and writers.get(2).phase == Idle
               and wConflictThenRetrySucceeded
               and safety)
 
@@ -106,14 +105,14 @@ module dynamodbOccPathsTest {
       .then(persistEventAndSnapshot(1))
       // ライター 2 が head（seq=1）を先に読む
       .then(readHeadFirst(2, 1))
-      .expect(s.writers.get(2).observedHeadSeq == 1 and safety)
+      .expect(writers.get(2).observedHeadSeq == 1 and safety)
       // 合間にライター 1 が e2 + s2 を確定
       .then(loadNormal(1, 1))
       .then(persistEventAndSnapshot(1))
       // ライター 2 が snapshot（seq=2）を読む → snapSeq (2) > headSeq (1)
       .then(readSnapshotSecond(2))
-      .expect(s.writers.get(2).observedHeadSeq == 1
-              and s.writers.get(2).observedSnapSeq == 2
+      .expect(writers.get(2).observedHeadSeq == 1
+              and writers.get(2).observedSnapSeq == 2
               and wSnapAheadOfHeadObserved
               and safety)
       // さらにライター 1 が e3 を確定
@@ -121,8 +120,8 @@ module dynamodbOccPathsTest {
       .then(persistEvent(1))
       // ライター 2 は snapshot.seqNr + 1 (= 3) から journal を読んで完全復元する
       .then(readEventsSince(2))
-      .expect(s.writers.get(2).loadedSeqNr == 3
-              and s.writers.get(2).loadedState == s.commitLog.get(1)
+      .expect(writers.get(2).loadedSeqNr == 3
+              and writers.get(2).loadedBits == prefixBits(commitCount.get(1))
               and safety)
 
   // 5. 非原子的 BatchGetItem 逆順（snapshot 先読み → head 後読み）での head 先行ケース
@@ -137,29 +136,29 @@ module dynamodbOccPathsTest {
       .then(persistEvent(1))
       // ライター 2 が head（seq=2）を読む → headSeq (2) > snapSeq (1)
       .then(readHeadSecond(2))
-      .expect(s.writers.get(2).observedHeadSeq == 2
-              and s.writers.get(2).observedSnapSeq == 1
+      .expect(writers.get(2).observedHeadSeq == 2
+              and writers.get(2).observedSnapSeq == 1
               and safety)
       // snapshot.seqNr + 1 (= 2) から journal を読んで e2 を補完し完全復元
       .then(readEventsSince(2))
-      .expect(s.writers.get(2).loadedSeqNr == 2
-              and s.writers.get(2).loadedState == s.commitLog.get(1)
+      .expect(writers.get(2).loadedSeqNr == 2
+              and writers.get(2).loadedBits == prefixBits(commitCount.get(1))
               and safety)
 
   // 6. R-1：head 不存在時に snapshot が合間に書かれても None 扱い（空から replay して完全復元）
   run noHeadReturnsNoneTest =
     init
       .then(readHeadFirst(2, 1))
-      .expect(s.writers.get(2).observedHeadSeq == 0 and safety)
+      .expect(writers.get(2).observedHeadSeq == 0 and safety)
       // 合間にライター 1 が e1 + s1 を確定
       .then(loadNormal(1, 1))
       .then(persistEventAndSnapshot(1))
       // ライター 2 は head が 0 だったため R-1 で snapshot を返さず None、replayFrom=1 で全件復元
       .then(readSnapshotSecond(2))
-      .expect(not(s.writers.get(2).observedHasSnap) and safety)
+      .expect(not(writers.get(2).observedHasSnap) and safety)
       .then(readEventsSince(2))
-      .expect(s.writers.get(2).loadedSeqNr == 1
-              and s.writers.get(2).loadedState == s.commitLog.get(1)
+      .expect(writers.get(2).loadedSeqNr == 1
+              and writers.get(2).loadedBits == prefixBits(commitCount.get(1))
               and safety)
 
   // 7. W-8（ギャップ書込み）・W-6（seq=0）・W-9（snapshot.seq_nr 不一致）の拒否とストア不変
@@ -167,14 +166,14 @@ module dynamodbOccPathsTest {
     init
       // W-6: seq_nr == 0
       .then(attemptZeroSeqWrite(1, 1))
-      .expect(s.writers.get(1).lastError == ContractViolationZeroSeq
-              and headSeqOf(s, 1) == 0
+      .expect(writers.get(1).lastError == ContractViolationZeroSeq
+              and headSeq.get(1) == 0
               and wInvalidInputRejected
               and safety)
       // W-8: 空集約への seq_nr == 2（ギャップ）
       .then(attemptGapWrite(1, 1))
-      .expect(s.writers.get(1).lastError == ContractViolationGap
-              and headSeqOf(s, 1) == 0
+      .expect(writers.get(1).lastError == ContractViolationGap
+              and headSeq.get(1) == 0
               and wGapRejected
               and safety)
       // seq 1 を正常確定してから W-9（snapshot.seq_nr != event.seq_nr）を試行
@@ -182,9 +181,9 @@ module dynamodbOccPathsTest {
       .then(persistEvent(1))
       .then(loadNormal(1, 1))
       .then(attemptMismatchedSnapshotWrite(1))
-      .expect(s.writers.get(1).lastError == ContractViolationSnapSeq
-              and headSeqOf(s, 1) == 1
-              and not(s.snapshot.keys().contains(1))
+      .expect(writers.get(1).lastError == ContractViolationSnapSeq
+              and headSeq.get(1) == 1
+              and snapSeq.get(1) == 0
               and safety)
 
   // 8. 複数集約の独立性（DY-19）：集約 1 と集約 2 の並列操作が互いに干渉しない
@@ -194,10 +193,10 @@ module dynamodbOccPathsTest {
       .then(loadNormal(2, 2))
       .then(persistEventAndSnapshot(1))
       .then(persistEvent(2))
-      .expect(headSeqOf(s, 1) == 1
-              and headSeqOf(s, 2) == 1
-              and s.snapshot.keys().contains(1)
-              and not(s.snapshot.keys().contains(2))
-              and s.commitLog.get(1) != s.commitLog.get(2)
+      .expect(headSeq.get(1) == 1
+              and headSeq.get(2) == 1
+              and snapSeq.get(1) == 1
+              and snapSeq.get(2) == 0
+              and commitLog.get(eventKey(1, 1)) != commitLog.get(eventKey(2, 1))
               and safety)
 }
