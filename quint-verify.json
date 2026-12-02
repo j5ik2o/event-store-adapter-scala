@@ -1,0 +1,32 @@
+{
+  "specs": [
+    {
+      "spec": ".github/quint/release_path.qnt",
+      "main": "scala",
+      "invariant": "safety",
+      "max_steps": 5,
+      "timeout_sec": 300
+    },
+    {
+      "spec": ".github/quint/release_path.qnt",
+      "main": "scalaNoManual",
+      "invariant": "safety",
+      "max_steps": 5,
+      "timeout_sec": 180
+    },
+    {
+      "spec": ".github/quint/release_path.qnt",
+      "main": "scalaReleasesOnly",
+      "invariant": "safety",
+      "max_steps": 5,
+      "timeout_sec": 180
+    },
+    {
+      "spec": ".github/quint/release_path.qnt",
+      "main": "scalaBeforeR5",
+      "invariant": "safety",
+      "max_steps": 5,
+      "timeout_sec": 180
+    }
+  ]
+}

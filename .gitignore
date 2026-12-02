@@ -36,3 +36,4 @@ dumps/
 !.vscode/settings.json
 
 project/metals.sbt
+_apalache-out/
