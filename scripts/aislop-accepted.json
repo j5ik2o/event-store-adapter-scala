@@ -7,7 +7,6 @@
     "security"
   ],
   "missingToolsAllowed": {
-    "ruff": "Scala 主体のリポジトリで Python は補助スクリプトのみであり、ruff は npm ci で導入する外部ツールではなく、このリポジトリの受け入れ対象にしていないため",
     "scalafmt": "Scala の整形は sbt-scalafmt（project/plugins.sbt）で行い、build.sbt の lint（sbt scalafmtCheck・test:scalafmtCheck・scalafmtSbtCheck）と CI の sbt lint で整形を確かめているため、aislop の scalafmt の解決は不要"
   },
   "accepted": [
@@ -54,17 +53,6 @@
           "rule": "ai-slop/narrative-comment",
           "file": ".github/semver-level.py",
           "message": "Narrative comment block (decorative separator)"
-        }
-      ]
-    },
-    {
-      "reason": "意図的な CLI 出力: tools/dependencies/verify_poms.py は依存スコープ検証の CLI エントリポイントであり、結果を標準出力へ出す print は意図的な出力である。aislop のヘルプも CLI エントリポイントの print は無視してよいとしている",
-      "findings": [
-        {
-          "engine": "ai-slop",
-          "rule": "ai-slop/python-print-debug",
-          "file": "tools/dependencies/verify_poms.py",
-          "message": "`print()` in production code — usually a leftover debug statement."
         }
       ]
     }

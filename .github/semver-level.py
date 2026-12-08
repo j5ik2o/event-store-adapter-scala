@@ -17,7 +17,9 @@ custom_release_rules: revert:minor、default_bump: patch）。その決め方を
 import re
 import sys
 
-HEADER = re.compile(r"^(\w*)(?:\((.*)\))?!?: (.*)$", re.ASCII)  # JavaScript の \w と同じく ASCII だけ
+HEADER = re.compile(
+    r"^(\w*)(?:\((.*)\))?!?: (.*)$", re.ASCII
+)  # JavaScript の \w と同じく ASCII だけ
 MINOR_TYPES = ("feat", "revert")
 
 
