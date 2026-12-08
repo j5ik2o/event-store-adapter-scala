@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Verify generated Maven dependency scopes for the six published Scala modules."""
-from pathlib import Path
+
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 NS = {"m": "http://maven.apache.org/POM/4.0.0"}
 BACKENDS = ("dynamodb", "spanner", "bigtable", "sqlite")
@@ -23,10 +24,18 @@ for module in ("core", *BACKENDS, "."):
             assert dependency.findtext("m:version", namespaces=NS) == "5.2.0"
     if module == "core":
         expected = {"event-store-adapter-java-core": "compile"}
-        expected.update({f"event-store-adapter-java-{backend}": "provided" for backend in BACKENDS})
+        expected.update(
+            {f"event-store-adapter-java-{backend}": "provided" for backend in BACKENDS}
+        )
     elif module == ".":
-        expected = {f"event-store-adapter-scala-{backend}_2.13": "compile" for backend in ("core", *BACKENDS)}
+        expected = {
+            f"event-store-adapter-scala-{backend}_2.13": "compile"
+            for backend in ("core", *BACKENDS)
+        }
     else:
-        expected = {"event-store-adapter-scala-core_2.13": "compile", f"event-store-adapter-java-{module}": "compile"}
+        expected = {
+            "event-store-adapter-scala-core_2.13": "compile",
+            f"event-store-adapter-java-{module}": "compile",
+        }
     assert dependencies == expected, (module, dependencies, expected)
     print(f"{module}: dependency scopes OK")
