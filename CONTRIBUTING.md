@@ -17,11 +17,12 @@ Read them before changing public behavior. This repository does not redefine the
 
 ## Local setup
 
-The facts below come from `build.sbt`, `project/build.properties` and `.github/workflows/ci.yml`.
+The facts below come from `build.sbt`, `project/build.properties`, `package.json` and `.github/workflows/ci.yml`.
 
 - sbt (`sbt.version = 1.13.0` in `project/build.properties`) and a JDK. CI runs the tests on JDK 11, 17 and 19, and the `lint` job on JDK 25 (Temurin).
 - The project is cross-built for Scala 2.13.18 and 3.6.4. Select a version with `sbt ++2.13.18 ...` or `sbt ++3.6.4 ...`, or run every version with the `+` prefix.
 - Python 3 is needed to run the documentation and conformance data checks. `tools/user-docs/check.py` requires Python 3.10 or later.
+- Node.js 24 is needed to run the `aislop` checks (`package.json`) and the Quint release model check.
 - Docker is needed for the DynamoDB Local, Cloud Spanner emulator and Cloud Bigtable emulator tests, which use pinned images (see [README](README.md#conformance)). The SQLite tests use a temporary local file and need no Docker. Pull the two emulator images before running `sbt test` to keep the first run short.
 - Tests run with `TEST_TIME_FACTOR: 3` in CI.
 
@@ -37,6 +38,9 @@ python3 tools/conformance/manifest.py verify
 python3 tools/user-docs/check.py
 python3 -m unittest discover -s .github/tests -v
 bash .github/quint/run-quint.sh ci
+npm ci
+npm run check:aislop
+npm run test:aislop
 ```
 
 - `lint` is the sbt alias for `scalafmtCheck`, `test:scalafmtCheck`, `scalafmtSbtCheck` and `scalafixAll --check`. `sbt fmt` applies the formatting (`scalafmtAll`, `scalafmtSbt`, `scalafix RemoveUnused`).
@@ -44,6 +48,9 @@ bash .github/quint/run-quint.sh ci
 - `python3 tools/user-docs/check.py` verifies the user documents.
 - `python3 -m unittest discover -s .github/tests -v` tests the release tooling (the release gate, the version bump, the bundle and the checks of Maven Central). Install its dependencies first: `python3 -m pip install -r .github/tests/requirements.txt`.
 - `bash .github/quint/run-quint.sh ci` checks the Quint model of the release path (`.github/quint/README.md`).
+- `npm ci` installs the pinned `aislop` devDependency from `package.json` and `package-lock.json` (used only for the `aislop` checks, not the Scala build).
+- `npm run check:aislop` runs the repository `aislop` scan through the pinned bootstrap script (`scripts/aislop-check-bootstrap.mjs` and `scripts/aislop-check-pin.json`).
+- `npm run test:aislop` runs the `aislop` checker self-tests (zero-target failure, disallowed tool-disable failure and passing scan cases).
 - CI also checks the fixed hashes of `conformance/manifest.json`, `api-surface/surface.json`, `user-docs/template.json` and `tools/user-docs/check.py`, and lints the workflows with actionlint. Do not edit those files without a matching decision.
 
 ## Design history
