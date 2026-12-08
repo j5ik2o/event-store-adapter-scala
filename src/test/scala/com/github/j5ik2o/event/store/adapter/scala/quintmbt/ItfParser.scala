@@ -37,41 +37,46 @@ object ItfParser {
       throw new IllegalArgumentException(s"$fileName: ITF states must be a non-empty array")
     }
 
-    val states = statesNode.elements().asScala.zipWithIndex.map { case (st, idx) =>
-      val ctx = s"$fileName[state=$idx]"
-      val actionNode = requireField(st, "mbt::actionTaken", ctx)
-      if (!actionNode.isTextual || actionNode.asText().trim.isEmpty) {
-        throw new IllegalArgumentException(s"$ctx: mbt::actionTaken must be a non-empty string")
-      }
-      val actionTaken = actionNode.asText()
-      val picks = requireField(st, "mbt::nondetPicks", ctx)
-      val pickW = parseOptionInt(requireField(picks, "w", s"$ctx.nondetPicks"), s"$ctx.nondetPicks.w")
-      val pickA = parseOptionInt(requireField(picks, "a", s"$ctx.nondetPicks"), s"$ctx.nondetPicks.a")
-      if (idx == 0) {
-        if (actionTaken != "init") {
-          throw new IllegalArgumentException(s"$ctx: state 0 must have mbt::actionTaken == init, got $actionTaken")
+    val states = statesNode
+      .elements()
+      .asScala
+      .zipWithIndex
+      .map { case (st, idx) =>
+        val ctx = s"$fileName[state=$idx]"
+        val actionNode = requireField(st, "mbt::actionTaken", ctx)
+        if (!actionNode.isTextual || actionNode.asText().trim.isEmpty) {
+          throw new IllegalArgumentException(s"$ctx: mbt::actionTaken must be a non-empty string")
         }
-        if (pickW.nonEmpty || pickA.nonEmpty) {
-          throw new IllegalArgumentException(s"$ctx: state 0 must have w=None and a=None, got w=$pickW a=$pickA")
+        val actionTaken = actionNode.asText()
+        val picks = requireField(st, "mbt::nondetPicks", ctx)
+        val pickW = parseOptionInt(requireField(picks, "w", s"$ctx.nondetPicks"), s"$ctx.nondetPicks.w")
+        val pickA = parseOptionInt(requireField(picks, "a", s"$ctx.nondetPicks"), s"$ctx.nondetPicks.a")
+        if (idx == 0) {
+          if (actionTaken != "init") {
+            throw new IllegalArgumentException(s"$ctx: state 0 must have mbt::actionTaken == init, got $actionTaken")
+          }
+          if (pickW.nonEmpty || pickA.nonEmpty) {
+            throw new IllegalArgumentException(s"$ctx: state 0 must have w=None and a=None, got w=$pickW a=$pickA")
+          }
         }
+        val headSeq = parseIntMap(requireField(st, headSeqKey, ctx), s"$ctx.headSeq")(parseLong(_, s"$ctx.headSeq.val"))
+        val snapSeq = parseIntMap(requireField(st, snapSeqKey, ctx), s"$ctx.snapSeq")(parseLong(_, s"$ctx.snapSeq.val"))
+        val writers = parseIntMap(requireField(st, writersKey, ctx), s"$ctx.writers") { wNode =>
+          parseWriterState(wNode, s"$ctx.writer")
+        }
+        val flags = requireField(st, flagsKey, ctx)
+        ItfState(
+          actionTaken = actionTaken,
+          pickW = pickW,
+          pickA = pickA,
+          headSeq = headSeq,
+          snapSeq = snapSeq,
+          writers = writers,
+          hasConflict = requireBoolean(flags, "hasConflict", s"$ctx.flags"),
+          hasRetrySuccess = requireBoolean(flags, "hasRetrySuccess", s"$ctx.flags"),
+        )
       }
-      val headSeq = parseIntMap(requireField(st, headSeqKey, ctx), s"$ctx.headSeq")(parseLong(_, s"$ctx.headSeq.val"))
-      val snapSeq = parseIntMap(requireField(st, snapSeqKey, ctx), s"$ctx.snapSeq")(parseLong(_, s"$ctx.snapSeq.val"))
-      val writers = parseIntMap(requireField(st, writersKey, ctx), s"$ctx.writers") { wNode =>
-        parseWriterState(wNode, s"$ctx.writer")
-      }
-      val flags = requireField(st, flagsKey, ctx)
-      ItfState(
-        actionTaken = actionTaken,
-        pickW = pickW,
-        pickA = pickA,
-        headSeq = headSeq,
-        snapSeq = snapSeq,
-        writers = writers,
-        hasConflict = requireBoolean(flags, "hasConflict", s"$ctx.flags"),
-        hasRetrySuccess = requireBoolean(flags, "hasRetrySuccess", s"$ctx.flags"),
-      )
-    }.toVector
+      .toVector
 
     ItfTrace(fileName = fileName, vars = vars, states = states)
   }
@@ -203,11 +208,16 @@ object ItfParser {
     if (!node.isObject || !node.has("#map") || !node.get("#map").isArray) {
       throw new IllegalArgumentException(s"$ctx: expected #map object, got $node")
     }
-    node.get("#map").elements().asScala.map { entry =>
-      if (!entry.isArray || entry.size() != 2) {
-        throw new IllegalArgumentException(s"$ctx: malformed #map entry $entry")
+    node
+      .get("#map")
+      .elements()
+      .asScala
+      .map { entry =>
+        if (!entry.isArray || entry.size() != 2) {
+          throw new IllegalArgumentException(s"$ctx: malformed #map entry $entry")
+        }
+        parseInt(entry.get(0), s"$ctx.key") -> f(entry.get(1))
       }
-      parseInt(entry.get(0), s"$ctx.key") -> f(entry.get(1))
-    }.toMap
+      .toMap
   }
 }

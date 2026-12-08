@@ -47,7 +47,9 @@ final class QuintMbtSpec extends AnyFreeSpec {
     new EventStore[String, String] {
       private def awaitTry[T](future: Future[T]): Try[T] = Await.ready(future, 30.seconds).value.get
       override def persistEvent(event: EventEnvelope[String]): Try[Unit] = awaitTry(asyncStore.persistEvent(event))
-      override def persistEventAndSnapshot(event: EventEnvelope[String], snapshot: SnapshotEnvelope[String]): Try[Unit] =
+      override def persistEventAndSnapshot(
+        event: EventEnvelope[String],
+        snapshot: SnapshotEnvelope[String]): Try[Unit] =
         awaitTry(asyncStore.persistEventAndSnapshot(event, snapshot))
       override def getLatestSnapshotById(id: AggregateId): Try[Option[SnapshotReadResult[String]]] =
         awaitTry(asyncStore.getLatestSnapshotById(id))
@@ -69,14 +71,11 @@ final class QuintMbtSpec extends AnyFreeSpec {
       val db = dir.resolve("store.db")
       SqliteStorage.initialize(db, sqliteSettings)
       val storage = SqliteStorage.open(db, sqliteSettings)
-      try {
+      try
         f(storage)
-      } finally {
+      finally
         storage.close()
-      }
-    } finally {
-      QuintRunner.deleteDirectoryRecursively(dir)
-    }
+    } finally QuintRunner.deleteDirectoryRecursively(dir)
   }
 
   private def withSqliteSync[T](f: EventStore[String, String] => T): T =
@@ -174,7 +173,7 @@ final class QuintMbtSpec extends AnyFreeSpec {
   }
 
   "Quint ITF MBT negative controls" - {
-    "NC-1 detects swallowed OptimisticLockException" taggedAs QuintMbtTag in {
+    "NC-1 detects swallowed OptimisticLockException" taggedAs QuintMbtTag in
       assertNegativeControlDetected(
         "NC-1 swallow OCC",
         hcTraces,
@@ -193,9 +192,8 @@ final class QuintMbtSpec extends AnyFreeSpec {
               base.getEventsByIdSinceSeqNr(id, start)
           },
       )
-    }
 
-    "NC-2 detects dropped snapshot in persistEventAndSnapshot" taggedAs QuintMbtTag in {
+    "NC-2 detects dropped snapshot in persistEventAndSnapshot" taggedAs QuintMbtTag in
       assertNegativeControlDetected(
         "NC-2 drop snapshot",
         stdTraces,
@@ -213,9 +211,8 @@ final class QuintMbtSpec extends AnyFreeSpec {
               base.getEventsByIdSinceSeqNr(id, start)
           },
       )
-    }
 
-    "NC-3 detects W-8 ContractViolationException misclassified as OptimisticLockException" taggedAs QuintMbtTag in {
+    "NC-3 detects W-8 ContractViolationException misclassified as OptimisticLockException" taggedAs QuintMbtTag in
       assertNegativeControlDetected(
         "NC-3 misclassify W-8",
         stdTraces,
@@ -237,6 +234,5 @@ final class QuintMbtSpec extends AnyFreeSpec {
               base.getEventsByIdSinceSeqNr(id, start)
           },
       )
-    }
   }
 }

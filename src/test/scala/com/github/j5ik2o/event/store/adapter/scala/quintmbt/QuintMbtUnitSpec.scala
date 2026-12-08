@@ -105,10 +105,9 @@ final class QuintMbtUnitSpec extends AnyFreeSpec {
       try {
         val fakeBin = dirWithSpace.resolve("quint")
         Files.writeString(fakeBin, "#!/bin/sh\necho 0.32.0\n")
-        assert(QuintRunner.resolveCommand(Some(fakeBin.toAbsolutePath.toString)) == Vector(fakeBin.toAbsolutePath.toString))
-      } finally {
-        QuintRunner.deleteDirectoryRecursively(dirWithSpace)
-      }
+        assert(
+          QuintRunner.resolveCommand(Some(fakeBin.toAbsolutePath.toString)) == Vector(fakeBin.toAbsolutePath.toString))
+      } finally QuintRunner.deleteDirectoryRecursively(dirWithSpace)
     }
 
     "matches exact version line 0.32.0 even with npm notice noise" in {

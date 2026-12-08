@@ -41,12 +41,16 @@ object QuintRunner {
         if (!node.isArray || node.isEmpty) {
           throw new IllegalArgumentException(s"QUINT_CMD JSON array must be non-empty: $raw")
         }
-        val items = node.elements().asScala.map { elem =>
-          if (!elem.isTextual || elem.asText().trim.isEmpty) {
-            throw new IllegalArgumentException(s"QUINT_CMD JSON array elements must be non-empty strings: $raw")
+        val items = node
+          .elements()
+          .asScala
+          .map { elem =>
+            if (!elem.isTextual || elem.asText().trim.isEmpty) {
+              throw new IllegalArgumentException(s"QUINT_CMD JSON array elements must be non-empty strings: $raw")
+            }
+            elem.asText()
           }
-          elem.asText()
-        }.toVector
+          .toVector
         items
       case Some(raw) =>
         val asPath = Try(Paths.get(raw)).toOption
@@ -136,7 +140,7 @@ object QuintRunner {
       }
       val stream = Files.list(outDir)
       val files =
-        try {
+        try
           stream
             .iterator()
             .asScala
@@ -149,31 +153,27 @@ object QuintRunner {
             }
             .sortBy(_._1)
             .map(_._2)
-        } finally {
+        finally
           stream.close()
-        }
       if (files.size != config.nTraces) {
         throw new IllegalStateException(
           s"Expected ${config.nTraces} ITF traces for ${config.mainModule}, found ${files.size}",
         )
       }
       files.map(ItfParser.parseFile)
-    } finally {
-      deleteDirectoryRecursively(outDir)
-    }
+    } finally deleteDirectoryRecursively(outDir)
   }
 
   def deleteDirectoryRecursively(dir: Path): Unit = {
     val _ = Try {
       if (Files.exists(dir)) {
         val walk = Files.walk(dir)
-        try {
+        try
           walk.sorted(Comparator.reverseOrder()).forEach { path =>
             val _ = Try(Files.deleteIfExists(path))
           }
-        } finally {
+        finally
           walk.close()
-        }
       }
     }
   }
