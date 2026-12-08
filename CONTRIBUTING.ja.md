@@ -40,6 +40,8 @@ python3 tools/conformance/manifest.py verify
 python3 tools/user-docs/check.py
 python3 -m unittest discover -s .github/tests -v
 bash .github/quint/run-quint.sh ci
+sbt -Dquint.mbt.run=true ++2.13.18 "testOnly com.github.j5ik2o.event.store.adapter.scala.quintmbt.*"
+sbt -Dquint.mbt.run=true ++3.6.4 "testOnly com.github.j5ik2o.event.store.adapter.scala.quintmbt.*"
 npm ci
 npm run check:aislop
 npm run test:aislop
@@ -49,7 +51,8 @@ npm run test:aislop
 - `python3 tools/conformance/manifest.py verify` は適合データを検査します。
 - `python3 tools/user-docs/check.py` は利用者向け文書を検査します。
 - `python3 -m unittest discover -s .github/tests -v` は、リリースの道具（関門、版上げ、bundle、Maven Central の確認）の試験です。先に依存を入れます：`python3 -m pip install -r .github/tests/requirements.txt`。
-- `bash .github/quint/run-quint.sh ci` は、リリースの経路の Quint のモデルを検査します（`.github/quint/README.md`）。
+- `bash .github/quint/run-quint.sh ci` は、Quint のモデル（`release_path.qnt`、`dynamodb_occ.qnt`、および `dynamodb_occ_mbt.qnt` の型検査）を検査します（`.github/quint/README.md`）。
+- `sbt -Dquint.mbt.run=true ++<scala> "testOnly com.github.j5ik2o.event.store.adapter.scala.quintmbt.*"` は、Quint `0.32.0` の ITF トレースを Scala の Memory / SQLite 公開 API に対して再生検証します（`PATH` 外の `quint` を使う場合は `QUINT_CMD` を指定します）。必ず `-Dquint.mbt.run=true`（または `QUINT_MBT_RUN=1`）を付けてください。付け忘れると `QuintMbt` タグが既定除外され、`testOnly` が 0 件実行のまま成功扱いとなります。
 - `npm ci` は `package.json` と `package-lock.json` に固定された `aislop` の開発依存を入れます（`aislop` 検査専用で、Scala のビルドには使いません）。
 - `npm run check:aislop` は、版を固定した起動役（`scripts/aislop-check-bootstrap.mjs` と `scripts/aislop-check-pin.json`）経由でリポジトリの `aislop` 検査を実行します。
 - `npm run test:aislop` は、`aislop` 検査スクリプトの自己試験（対象 0 件での失敗、許可外の道具停止での失敗、通常スキャンの成功など）を実行します。

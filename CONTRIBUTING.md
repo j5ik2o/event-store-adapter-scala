@@ -38,6 +38,8 @@ python3 tools/conformance/manifest.py verify
 python3 tools/user-docs/check.py
 python3 -m unittest discover -s .github/tests -v
 bash .github/quint/run-quint.sh ci
+sbt -Dquint.mbt.run=true ++2.13.18 "testOnly com.github.j5ik2o.event.store.adapter.scala.quintmbt.*"
+sbt -Dquint.mbt.run=true ++3.6.4 "testOnly com.github.j5ik2o.event.store.adapter.scala.quintmbt.*"
 npm ci
 npm run check:aislop
 npm run test:aislop
@@ -47,7 +49,8 @@ npm run test:aislop
 - `python3 tools/conformance/manifest.py verify` verifies the conformance data.
 - `python3 tools/user-docs/check.py` verifies the user documents.
 - `python3 -m unittest discover -s .github/tests -v` tests the release tooling (the release gate, the version bump, the bundle and the checks of Maven Central). Install its dependencies first: `python3 -m pip install -r .github/tests/requirements.txt`.
-- `bash .github/quint/run-quint.sh ci` checks the Quint model of the release path (`.github/quint/README.md`).
+- `bash .github/quint/run-quint.sh ci` checks the Quint models (`release_path.qnt`, `dynamodb_occ.qnt`, and `dynamodb_occ_mbt.qnt` typecheck; see `.github/quint/README.md`).
+- `sbt -Dquint.mbt.run=true ++<scala> "testOnly com.github.j5ik2o.event.store.adapter.scala.quintmbt.*"` replays Quint `0.32.0` ITF traces against the Scala Memory and SQLite public APIs (set `QUINT_CMD` if `quint` is not on `PATH`). Always include `-Dquint.mbt.run=true` (or `QUINT_MBT_RUN=1`); without it, `QuintMbt`-tagged tests are excluded and `testOnly` reports 0 executed tests as green.
 - `npm ci` installs the pinned `aislop` devDependency from `package.json` and `package-lock.json` (used only for the `aislop` checks, not the Scala build).
 - `npm run check:aislop` runs the repository `aislop` scan through the pinned bootstrap script (`scripts/aislop-check-bootstrap.mjs` and `scripts/aislop-check-pin.json`).
 - `npm run test:aislop` runs the `aislop` checker self-tests (zero-target failure, disallowed tool-disable failure and passing scan cases).

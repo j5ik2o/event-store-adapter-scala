@@ -286,7 +286,7 @@ sbt +compile +test +lint
 python3 tools/conformance/manifest.py verify
 ```
 
-固定DynamoDB Local 3.3.1、Cloud Spannerエミュレーター、Cloud Bigtableエミュレーターの試験にはDockerが必要です。SQLiteの試験はローカルファイルを使い、Dockerは不要です。[適合試験](src/test/scala/com/github/j5ik2o/event/store/adapter/scala/conformance/ScalaPublicConformanceSpec.scala)は受入済みの比較器・障害支援を再利用し、Scala公開生成と操作から実行します。`target/reports/<scala-version>/conformance/`に、規則別結果、manifest照合、障害適用回数、理由付き対象外を保存します。対象のケースはすべて、5つの保存先で同期と非同期の公開生成入口から実行します。ケースを対象外にするのはJava実装と同じ理由（ほかの保存先の場面、ミリ秒精度、DynamoDBの配置、SQLiteの変更フィード）だけで、保存先が未提供であることは理由にしません。
+固定DynamoDB Local 3.3.1、Cloud Spannerエミュレーター、Cloud Bigtableエミュレーターの試験にはDockerが必要です。SQLiteの試験はローカルファイルを使い、Dockerは不要です。[適合試験](src/test/scala/com/github/j5ik2o/event/store/adapter/scala/conformance/ScalaPublicConformanceSpec.scala)は受入済みの比較器・障害支援を再利用し、Scala公開生成と操作から実行します。`target/reports/<scala-version>/conformance/`に、規則別結果、manifest照合、障害適用回数、理由付き対象外を保存します。対象のケースはすべて、5つの保存先で同期と非同期の公開生成入口から実行します。ケースを対象外にするのはJava実装と同じ理由（ほかの保存先の場面、ミリ秒精度、DynamoDBの配置、SQLiteの変更フィード）だけで、保存先が未提供であることは理由にしません。Memory・SQLite のローカル保存先に対する Quint ITF トレース再生 MBT は [Quint の文書](.github/quint/README.md)を参照してください。
 
 ## ライセンス
 

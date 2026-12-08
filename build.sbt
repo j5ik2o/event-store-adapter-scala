@@ -141,6 +141,19 @@ lazy val root = (project in file("."))
       s"-Deswa.implementation.version=${version.value}",
       s"-Deswa.scala.version=${scalaVersion.value}",
     ),
+    Test / testOptions ++= {
+      val runQuintMbt =
+        sys.props.get("quint.mbt.run").contains("true") || sys.env.get("QUINT_MBT_RUN").contains("1")
+      if (runQuintMbt) Nil
+      else
+        Seq(
+          Tests.Argument(
+            TestFrameworks.ScalaTest,
+            "-l",
+            "com.github.j5ik2o.event.store.adapter.scala.quintmbt.QuintMbt",
+          ),
+        )
+    },
   )
 
 // --- Custom commands
