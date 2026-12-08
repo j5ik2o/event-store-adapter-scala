@@ -19,11 +19,12 @@ event-store-adapter-scala に変更を加える開発者向けの案内です。
 
 ## ローカルの準備
 
-以下の事実は `build.sbt`、`project/build.properties`、`.github/workflows/ci.yml` から確認したものです。
+以下の事実は `build.sbt`、`project/build.properties`、`package.json`、`.github/workflows/ci.yml` から確認したものです。
 
 - sbt（`project/build.properties` で `sbt.version = 1.13.0`）と JDK。CI の試験は JDK 11・17・19、`lint` ジョブは JDK 25（Temurin）で動きます。
 - Scala 2.13.18 と 3.6.4 でクロスビルドします。版は `sbt ++2.13.18 ...` または `sbt ++3.6.4 ...` で選び、`+` を付けると全版で実行します。
 - 文書と適合データの検査に Python 3 が必要です。 `tools/user-docs/check.py` は Python 3.10 以上が必要です。
+- `aislop` の検査（`package.json`）とリリース経路の Quint モデルの検査に Node.js 24 が必要です。
 - DynamoDB Local、Cloud Spanner エミュレーター、Cloud Bigtable エミュレーターの試験に Docker が必要です。いずれも固定したイメージを使います（[README](README.ja.md#適合) を参照）。SQLite の試験は一時的なローカルファイルを使い、Docker は不要です。初回の実行を短くするため、`sbt test` の前に 2 つのエミュレーターのイメージを取得しておいてください。
 - CI は `TEST_TIME_FACTOR: 3` で試験を実行します。
 
@@ -39,6 +40,9 @@ python3 tools/conformance/manifest.py verify
 python3 tools/user-docs/check.py
 python3 -m unittest discover -s .github/tests -v
 bash .github/quint/run-quint.sh ci
+npm ci
+npm run check:aislop
+npm run test:aislop
 ```
 
 - `lint` は `scalafmtCheck`、`test:scalafmtCheck`、`scalafmtSbtCheck`、`scalafixAll --check` をまとめた sbt のエイリアスです。`sbt fmt` で整形を適用します（`scalafmtAll`、`scalafmtSbt`、`scalafix RemoveUnused`）。
@@ -46,6 +50,9 @@ bash .github/quint/run-quint.sh ci
 - `python3 tools/user-docs/check.py` は利用者向け文書を検査します。
 - `python3 -m unittest discover -s .github/tests -v` は、リリースの道具（関門、版上げ、bundle、Maven Central の確認）の試験です。先に依存を入れます：`python3 -m pip install -r .github/tests/requirements.txt`。
 - `bash .github/quint/run-quint.sh ci` は、リリースの経路の Quint のモデルを検査します（`.github/quint/README.md`）。
+- `npm ci` は `package.json` と `package-lock.json` に固定された `aislop` の開発依存を入れます（`aislop` 検査専用で、Scala のビルドには使いません）。
+- `npm run check:aislop` は、版を固定した起動役（`scripts/aislop-check-bootstrap.mjs` と `scripts/aislop-check-pin.json`）経由でリポジトリの `aislop` 検査を実行します。
+- `npm run test:aislop` は、`aislop` 検査スクリプトの自己試験（対象 0 件での失敗、許可外の道具停止での失敗、通常スキャンの成功など）を実行します。
 - CI は `conformance/manifest.json`、`api-surface/surface.json`、`user-docs/template.json`、`tools/user-docs/check.py` の固定ハッシュも検査し、ワークフローを actionlint で検査します。対応する判断なしにこれらのファイルを編集しないでください。
 
 ## 設計の記録
