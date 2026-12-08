@@ -118,7 +118,7 @@ Unlike dynamic-range specs that fail Apalache's constant-bound requirement (`Exp
 2. `noDuplicateOrOverwrite` (I2): `journalOverwritten == false`, and every stored `journal[eventKey(a, k)]` matches the immutable `commitLog[eventKey(a, k)]`.
 3. `snapshotConsistentWithJournal` (I3): `snapMonoBroken == false`; when `snapSeq[a] > 0`, `headSeq[a] > 0`, `snapSeq[a] <= headSeq[a]`, and `snapBits[a]` equals `prefixBits(snapSeq[a])` and is a subset of `journal` for `a`.
 4. `headMatchesLatestJournal` (I4): `headSeq[a] == maxJournalSeqOf(journal, a)` and `journal[eventKey(a, headSeq[a])] == headLastEventId[a]`.
-5. `replayConsistency` (I5): Every writer in `ReadyToWrite` holds `loadedBits == prefixBits(loadedSeqNr)` with `0 <= loadedSeqNr <= commitCount[a]` (even after non-atomic `R-8` reads where `observedSnapSeq > observedHeadSeq`), and combining current `snapBits[a]` with `journal` from `snapSeq[a] + 1` equals `prefixBits(commitCount[a])`.
+5. `replayConsistency` (I5): Every writer in `ReadyToWrite` holds `loadedHasDuplicate == false` (no overlap between snapshot `baseBits` and replayed `fetched` bits) and `loadedBits == prefixBits(loadedSeqNr)` with `0 <= loadedSeqNr <= commitCount[a]` (even after non-atomic `R-8` reads where `observedSnapSeq > observedHeadSeq`), and combining current `snapBits[a]` with `journal` from `snapSeq[a] + 1` has no overlap and equals `prefixBits(commitCount[a])`.
 6. `occLinearizable` (I6): `commitCount[a] == headSeq[a]` (no lost updates under concurrent writers).
 
 ### Negative Mutation Instances (Non-Vacuity Proofs)
@@ -133,7 +133,7 @@ Unlike dynamic-range specs that fail Apalache's constant-bound requirement (`Exp
 
 ### Witnesses and Path Tests (`dynamodb_occ_test.qnt`)
 
-`dynamodbOccPathsTest` exercises all actions and reaches all 8 witnesses (`wEventOnlyCommitted`, `wEventAndSnapCommitted`, `wConflictObserved`, `wConflictThenRetrySucceeded`, `wSnapAheadOfHeadObserved`, `wGapRejected`, `wInvalidInputRejected`, `wReplayCompleted`), including conformance scenarios `R-1`, `R-8` (`dynamodb-snapshot-ahead-of-head`), `W-6`, `W-8`, `W-9`, and `DY-19`.
+`dynamodbOccPathsTest` exercises all actions and reaches all 8 witnesses (`wEventOnlyCommitted`, `wEventAndSnapCommitted`, `wConflictObserved`, `wConflictThenRetrySucceeded`, `wSnapAheadOfHeadObserved`, `wGapRejected`, `wInvalidInputRejected`, `wReplayCompleted`), including conformance scenarios `R-1`, `R-8` (`dynamodb-snapshot-ahead-of-head`), `W-6`, `W-8`, `W-9`, and `DY-19`. `replayFromHeadBugTest` verifies that the `R-8` double-apply path (`observedHeadSeq = 1`, `observedSnapSeq = 2`, replaying from `observedHeadSeq + 1`) sets `loadedHasDuplicate` and violates `replayConsistency`.
 
 ## Criterion 4: CI Integration
 

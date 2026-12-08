@@ -200,3 +200,47 @@ module dynamodbOccPathsTest {
               and commitLog.get(eventKey(1, 1)) != commitLog.get(eventKey(2, 1))
               and safety)
 }
+
+// 負の対照テスト：replayFromHeadBug（REPLAY_FROM_SNAP_PLUS_ONE = false）の R-8 経路で
+// headSeq=1 / snapSeq=2 を観測したあとに event 2 を二重適用するバグが replayConsistency 違反として検出されること
+module replayFromHeadBugTest {
+  import dynamodb_occ(
+    AGGREGATES = Set(1),
+    WRITERS = 1.to(2),
+    MAX_SEQ = 4,
+    CHECK_HEAD_OCC = true,
+    CHECK_JOURNAL_NOT_EXISTS = true,
+    CHECK_SNAPSHOT_SEQ_MATCH = true,
+    ATOMIC_TX = true,
+    REPLAY_FROM_SNAP_PLUS_ONE = false
+  ).* from "./dynamodb_occ"
+
+  action loadNormal(w: int, a: int): bool =
+    readHeadFirst(w, a)
+      .then(readSnapshotSecond(w))
+      .then(readEventsSince(w))
+
+  run duplicateReplayDetectedOnR8Test =
+    init
+      // e1 + s1 を確定
+      .then(loadNormal(1, 1))
+      .then(persistEventAndSnapshot(1))
+      // ライター 2 が head (seq=1) を先に読む
+      .then(readHeadFirst(2, 1))
+      .expect(writers.get(2).observedHeadSeq == 1 and replayConsistency)
+      // 合間にライター 1 が e2 + s2 を確定
+      .then(loadNormal(1, 1))
+      .then(persistEventAndSnapshot(1))
+      // ライター 2 が snapshot (seq=2) を読む → R-8 (observedSnapSeq=2 > observedHeadSeq=1)
+      .then(readSnapshotSecond(2))
+      .expect(writers.get(2).observedHeadSeq == 1
+              and writers.get(2).observedSnapSeq == 2
+              and wSnapAheadOfHeadObserved
+              and replayConsistency)
+      // REPLAY_FROM_SNAP_PLUS_ONE=false のため observedHeadSeq + 1 (=2) から再読込みし event 2 を二重適用する
+      .then(readEventsSince(2))
+      .expect(writers.get(2).phase == ReadyToWrite
+              and writers.get(2).loadedSeqNr == 2
+              and writers.get(2).loadedHasDuplicate
+              and not(replayConsistency))
+}

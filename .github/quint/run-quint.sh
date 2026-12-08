@@ -34,7 +34,7 @@ OCC_NEGATIVE=(
   nonAtomicWrite:seqNrMonotonicAndContiguous
   replayFromHeadBug:replayConsistency
 )
-OCC_TESTS=(dynamodbOccPathsTest)
+OCC_TESTS=(dynamodbOccPathsTest replayFromHeadBugTest)
 
 if [[ "$mode" == ci ]]; then
   samples=500

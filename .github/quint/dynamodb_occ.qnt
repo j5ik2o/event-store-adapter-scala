@@ -71,6 +71,7 @@ module dynamodb_occ {
     observedSnapBits: SeqBits,
     loadedSeqNr: int,
     loadedBits: SeqBits,
+    loadedHasDuplicate: bool,
     hadConflict: bool,
     lastError: WriteError,
   }
@@ -133,6 +134,13 @@ module dynamodb_occ {
     s5: x.s5 or y.s5,
   }
 
+  pure def overlapsBits(x: SeqBits, y: SeqBits): bool =
+    (x.s1 and y.s1)
+      or (x.s2 and y.s2)
+      or (x.s3 and y.s3)
+      or (x.s4 and y.s4)
+      or (x.s5 and y.s5)
+
   pure def subsetBits(x: SeqBits, y: SeqBits): bool =
     (not(x.s1) or y.s1)
       and (not(x.s2) or y.s2)
@@ -157,6 +165,7 @@ module dynamodb_occ {
     observedSnapBits: emptyBits,
     loadedSeqNr: 0,
     loadedBits: emptyBits,
+    loadedHasDuplicate: false,
     hadConflict: false,
     lastError: NoError,
   }
@@ -433,12 +442,14 @@ module dynamodb_occ {
       else emptyBits
     val fetched = journalBitsSince(journal, a, startSeq)
     val restoredBits = unionBits(baseBits, fetched)
+    val restoredDuplicate = overlapsBits(baseBits, fetched)
     val restoredSeq = maxBit(fetched, baseSeq)
     val nextW = {
       ...curW,
       phase: ReadyToWrite,
       loadedSeqNr: restoredSeq,
       loadedBits: restoredBits,
+      loadedHasDuplicate: restoredDuplicate,
     }
     all {
       journal' = journal,
@@ -674,7 +685,8 @@ module dynamodb_occ {
       if (stW.phase == ReadyToWrite) {
         val a = stW.aid
         val cnt = commitCount.get(a)
-        stW.loadedSeqNr >= 0
+        not(stW.loadedHasDuplicate)
+          and stW.loadedSeqNr >= 0
           and stW.loadedSeqNr <= cnt
           and stW.loadedBits == prefixBits(stW.loadedSeqNr)
       } else {
@@ -686,7 +698,8 @@ module dynamodb_occ {
       val sSeq = snapSeq.get(a)
       val baseBits = if (sSeq > 0) snapBits.get(a) else emptyBits
       val tailBits = journalBitsSince(journal, a, sSeq + 1)
-      unionBits(baseBits, tailBits) == prefixBits(cnt)
+      not(overlapsBits(baseBits, tailBits))
+        and unionBits(baseBits, tailBits) == prefixBits(cnt)
     })
 
   // I6: OCC 線形化可能性（ロストアップデートなし）
