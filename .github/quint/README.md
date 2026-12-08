@@ -142,3 +142,16 @@ Unlike dynamic-range specs that fail Apalache's constant-bound requirement (`Exp
 
 - **Random simulation & path tests**: `.github/quint/run-quint.sh` executes `dynamodb_occ.qnt` and `dynamodb_occ_test.qnt` alongside `release_path.qnt` in both `ci` (500 samples, invoked by `.github/workflows/ci.yml`'s `Check the release model` job with a 5-minute timeout) and `full` (default 3000 samples).
 - **Apalache symbolic verification**: `quint-verify.json` registers `dynamodbOccVerify` (`--max-steps=5 --invariant=safety`, `timeout_sec: 300`), executed by `.github/workflows/quint-verify.yml`.
+
+## Quint ITF Trace-Replay MBT (`dynamodb_occ_mbt.qnt`)
+
+`dynamodb_occ_mbt.qnt` is a thin MBT wrapper that references `dynamodb_occ.qnt` via qualified import without modifying the base specification. It defines two profiles (`dynamodbOccMbt` and `dynamodbOccMbtHighContention`) with single-step atomic snapshot reads (`readLatestSnapshot` and `retryReadLatestSnapshot`) matching the local Memory and SQLite backends.
+
+```sh
+sbt -Dquint.mbt.run=true ++2.13.18 "testOnly com.github.j5ik2o.event.store.adapter.scala.quintmbt.*"
+sbt -Dquint.mbt.run=true ++3.6.4   "testOnly com.github.j5ik2o.event.store.adapter.scala.quintmbt.*"
+```
+
+- **Important**: Always pass `-Dquint.mbt.run=true` (or `QUINT_MBT_RUN=1`). Normal `sbt test` excludes the `QuintMbt` tag by default so environments without `quint` do not fail; omitting `-Dquint.mbt.run=true` with `testOnly` reports 0 executed tests and exits green without running MBT.
+- **Quint version & `QUINT_CMD`**: Requires Quint `0.32.0`. Override the binary via `QUINT_CMD` (a path, whitespace-separated command, or JSON string array such as `'["npx","--yes","@informalsystems/quint@0.32.0"]'`).
+- **Reproducibility contract**: `trace_<seq>.itf.json` ranks traces by Quint's internal `best_traces` quality order; the reproducibility unit is the full run under the same `--seed`, `--n-traces`, `--max-samples`, `--max-steps`, and `quint 0.32.0` (create the `--out-itf` parent directory with `mkdir -p` before manual runs).

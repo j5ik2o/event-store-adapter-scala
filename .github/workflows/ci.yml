@@ -191,6 +191,32 @@ jobs:
                   print("| " + rule + " | " + " | ".join(str(counts[rule][l]) for l in labels) + " | " + note + " |")
               print()
           PY
+  quint-mbt:
+    name: Quint ITF MBT
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        scala: [ 2.13.18, 3.6.4 ]
+    env:
+      QUINT_CMD: '["npx","--yes","@informalsystems/quint@0.32.0"]'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+          cache: 'sbt'
+      - uses: sbt/setup-sbt@v1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Warm up quint 0.32.0
+        run: npx --yes @informalsystems/quint@0.32.0 --version
+      - name: Replay Quint ITF traces
+        run: sbt -v -Dquint.mbt.run=true ++${{ matrix.scala }} "testOnly com.github.j5ik2o.event.store.adapter.scala.quintmbt.*"
   aislop:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -211,19 +237,20 @@ jobs:
     name: CI Success
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    needs: [lint, test, release-workflow, release-bundle, release-model, aislop]
+    needs: [lint, test, quint-mbt, release-workflow, release-bundle, release-model, aislop]
     if: always()
     steps:
       - name: Check CI results
         env:
           LINT_RESULT: ${{ needs.lint.result }}
           TEST_RESULT: ${{ needs.test.result }}
+          QUINT_MBT_RESULT: ${{ needs.quint-mbt.result }}
           RELEASE_WORKFLOW_RESULT: ${{ needs.release-workflow.result }}
           RELEASE_BUNDLE_RESULT: ${{ needs.release-bundle.result }}
           RELEASE_MODEL_RESULT: ${{ needs.release-model.result }}
           AISLOP_RESULT: ${{ needs.aislop.result }}
         run: |
-          if [[ "$LINT_RESULT" != "success" || "$TEST_RESULT" != "success" || "$RELEASE_WORKFLOW_RESULT" != "success" || "$RELEASE_BUNDLE_RESULT" != "success" || "$RELEASE_MODEL_RESULT" != "success" || "$AISLOP_RESULT" != "success" ]]; then
-            echo "CI did not succeed: lint=$LINT_RESULT, test=$TEST_RESULT, release-workflow=$RELEASE_WORKFLOW_RESULT, release-bundle=$RELEASE_BUNDLE_RESULT, release-model=$RELEASE_MODEL_RESULT, aislop=$AISLOP_RESULT"
+          if [[ "$LINT_RESULT" != "success" || "$TEST_RESULT" != "success" || "$QUINT_MBT_RESULT" != "success" || "$RELEASE_WORKFLOW_RESULT" != "success" || "$RELEASE_BUNDLE_RESULT" != "success" || "$RELEASE_MODEL_RESULT" != "success" || "$AISLOP_RESULT" != "success" ]]; then
+            echo "CI did not succeed: lint=$LINT_RESULT, test=$TEST_RESULT, quint-mbt=$QUINT_MBT_RESULT, release-workflow=$RELEASE_WORKFLOW_RESULT, release-bundle=$RELEASE_BUNDLE_RESULT, release-model=$RELEASE_MODEL_RESULT, aislop=$AISLOP_RESULT"
             exit 1
           fi
